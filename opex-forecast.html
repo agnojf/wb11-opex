@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WB11 Guest Room Booking | Production Deployment</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              wb11Gold: "#EAB41E",
+              wb11Cream: "#FCEEC8",
+              wb11Ivory: "#FFFFFF",
+            },
+            boxShadow: {
+              soft: "0 18px 45px rgba(42, 34, 0, 0.10)",
+            },
+          },
+        },
+      };
+    </script>
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          radial-gradient(circle at top left, rgba(234, 180, 30, 0.22), transparent 28%),
+          radial-gradient(circle at 85% 10%, rgba(252, 238, 200, 0.95), transparent 24%),
+          linear-gradient(180deg, #fffdf7 0%, #fff9ea 42%, #fffefb 100%);
+        color: #1f2937;
+        font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+        font-size: 17px;
+        font-weight: 400;
+        line-height: 1.62;
+        text-align: left;
+      }
+
+      ::selection {
+        background: #eab41e;
+        color: #111827;
+      }
+
+      .grain {
+        background-image:
+          linear-gradient(rgba(255, 255, 255, 0.38) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.38) 1px, transparent 1px);
+        background-size: 28px 28px;
+        mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.24), transparent 90%);
+      }
+
+      .headline {
+        font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+        font-weight: 700;
+        letter-spacing: -0.04em;
+        line-height: 1.08;
+      }
+
+      .measure {
+        max-width: 68ch;
+      }
+
+      .measure-wide {
+        max-width: 75ch;
+      }
+
+      .body-copy {
+        font-size: 17px;
+        font-weight: 400;
+        line-height: 1.65;
+      }
+
+      .body-copy-sm {
+        font-size: 16px;
+        font-weight: 400;
+        line-height: 1.6;
+      }
+
+      .card-veil {
+        backdrop-filter: blur(14px);
+        background: rgba(255, 255, 255, 0.82);
+      }
+
+      .soft-border {
+        border: 1px solid rgba(31, 41, 55, 0.08);
+      }
+
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const summaryCards = [
+        {
+          label: "Recurring annual budget",
+          value: "$830.99",
+          hint: "50% contingency included",
+        },
+        {
+          label: "First-year budget cap",
+          value: "$953.69",
+          hint: "Includes one-time $122.70 domain registration",
+        },
+      ];
+
+      const numberFormatter = new Intl.NumberFormat("en-US", {
+        maximumFractionDigits: 2,
+      });
+
+      const formatQuantity = (value) => numberFormatter.format(value);
+      const formatCurrency = (value) => `$${value.toFixed(2)}`;
+      const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+      const railwayDefaults = {
+        ram: 1,
+        cpu: 0.5,
+        egress: 50,
+        storage: 5,
+      };
+
+      const railwayControls = [
+        {
+          key: "ram",
+          label: "RAM",
+          description: "Memory reserved for the app and backend runtime.",
+          unit: "GB",
+          min: 0,
+          max: 1024,
+          step: 0.25,
+        },
+        {
+          key: "cpu",
+          label: "CPU",
+          description: "Processing reserved for the app and backend runtime.",
+          unit: "vCPU",
+          min: 0,
+          max: 1000,
+          step: 0.25,
+        },
+        {
+          key: "egress",
+          label: "Network egress",
+          description: "Monthly outbound data transfer used by the app.",
+          unit: "GB/month",
+          min: 0,
+          max: 200,
+          step: 1,
+        },
+        {
+          key: "storage",
+          label: "Volume storage",
+          description: "Persistent storage used by the app and database.",
+          unit: "GB/month",
+          min: 0,
+          max: 1024,
+          step: 0.5,
+        },
+      ];
+
+      const svgDataUri = (svg) => `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+
+      const lhcLogoSvg = svgDataUri(`
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 300">
+          <rect width="820" height="300" fill="none"/>
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M530 150l56-24 24-56 24 56 56 24-56 24-24 56-24-56z" fill="#FF5D3E" stroke="#6B7280" stroke-width="5"/>
+            <path d="M530 150l56 24 24 56 24-56 56-24-56-24-24-56-24 56z" fill="#FF8A3A" opacity="0.92" stroke="#6B7280" stroke-width="5"/>
+            <path d="M554 150l34-34 0 48-34 34-34-34 0-48z" fill="#F2C14E" opacity="0.92" stroke="#6B7280" stroke-width="5"/>
+            <circle cx="612" cy="126" r="12" fill="#F2C14E" stroke="#6B7280" stroke-width="5"/>
+            <circle cx="668" cy="150" r="12" fill="#FF8A3A" stroke="#6B7280" stroke-width="5"/>
+            <circle cx="642" cy="206" r="12" fill="#FF5D3E" stroke="#6B7280" stroke-width="5"/>
+            <circle cx="582" cy="220" r="12" fill="#F2C14E" stroke="#6B7280" stroke-width="5"/>
+            <circle cx="522" cy="182" r="12" fill="#FF8A3A" stroke="#6B7280" stroke-width="5"/>
+            <circle cx="522" cy="118" r="12" fill="#FF5D3E" stroke="#6B7280" stroke-width="5"/>
+            <circle cx="582" cy="80" r="12" fill="#F2C14E" stroke="#6B7280" stroke-width="5"/>
+            <circle cx="642" cy="94" r="12" fill="#FF8A3A" stroke="#6B7280" stroke-width="5"/>
+          </g>
+          <g fill="#101010">
+            <text x="40" y="172" font-family="Inter, Arial, sans-serif" font-size="132" font-weight="300" letter-spacing="-0.06em">Life Hope</text>
+            <text x="314" y="234" font-family="Inter, Arial, sans-serif" font-size="84" font-weight="300" letter-spacing="-0.04em" fill="#4B5563">center</text>
+          </g>
+        </svg>
+      `);
+
+      const decisionRows = [
+        "Production cannot start without approved funding.",
+        "Delay keeps a ready app out of production.",
+        "An underfunded go-live creates avoidable risk.",
+      ];
+
+      const businessValueCards = [
+        {
+          title: "Enable production deployment",
+          body: "Move the completed solution into production with an approved operating budget.",
+        },
+        {
+          title: "Reduce administrative effort",
+          body: "Replace manual tracking and follow-up activities with a centralized booking process.",
+        },
+        {
+          title: "Improve user experience",
+          body: "Provide a consistent and easier process for submitting and managing booking requests.",
+        },
+        {
+          title: "Increase operational visibility",
+          body: "Maintain a complete record of requests, approvals, and booking activity.",
+        },
+      ];
+
+      const recurringRows = [
+        ["Railway Pro subscription", "$240.00", "Monthly billed"],
+        ["Railway net usage charge", "$39.00", "Usage-based"],
+        ["Vercel Pro subscription", "$240.00", "Monthly billed"],
+        ["Domain renewal", "$34.99", "Annual"],
+      ];
+
+      const includedItems = [
+        "Production web hosting and application runtime",
+        "Railway-hosted database service",
+        "Vercel front-end hosting",
+        "Domain registration and renewal",
+        "Platform usage charges",
+        "Email-based notifications",
+        "Contingency reserve",
+      ];
+
+      const excludedItems = [
+        "Labor and salaries",
+        "Support staffing and service desk effort",
+        "Maintenance effort",
+        "SMS messaging",
+        "Paid staging support",
+        "Separate paid disaster recovery tooling",
+      ];
+
+      const ownershipRows = [
+        ["LHC", "Sponsor and budget holder", "External vendor charges are budgeted here."],
+        ["IT", "Delivery and support owner", "Internal IT labor is excluded."],
+        ["Shared / cross-charged", "Internal services shared across teams", "No shared cross-charges have been identified yet."],
+      ];
+
+      const riskRows = [
+        ["Usage growth", "Review actual usage after launch and rebaseline the budget if traffic rises."],
+        ["Vendor pricing changes", "Recheck the forecast before renewal if pricing moves materially."],
+        ["Scope expansion", "Treat paid messaging, staging, and disaster recovery as separate approvals."],
+      ];
+
+      const pricingRows = [
+        ["Railway Pro subscription", "$20/month", "Base platform fee for production use"],
+        ["Included usage credit", "$20/month", "Offsets the first $20 of resource usage each month"],
+        ["RAM", "$10/GB/month", "Used to estimate the Railway net usage charge"],
+        ["CPU", "$20/vCPU/month", "Used to estimate the Railway net usage charge"],
+        ["Network egress", "$0.05/GB", "Used to estimate the Railway net usage charge"],
+        ["Volume storage", "$0.15/GB/month", "Used to estimate the Railway net usage charge"],
+        ["Pro platform fee", "$20/month", "Base platform fee for one deploying seat"],
+        ["Included Fast Data Transfer", "1 TB/month", "Assumed to stay within the included allocation"],
+        ["Included Edge Requests", "10,000,000/month", "Assumed to stay within the included allocation"],
+      ];
+
+      function SectionHeading({ kicker, title, body }) {
+        return (
+          <div className="max-w-3xl">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.28em] text-stone-600">{kicker}</p>
+            <h2 className="headline text-3xl font-bold text-stone-900 md:text-4xl">{title}</h2>
+            <p className="measure mt-4 text-base font-normal leading-[1.65] text-stone-700">{body}</p>
+          </div>
+        );
+      }
+
+      function MetricCard({ label, value, hint, accent = false }) {
+        return (
+          <div className={`soft-border rounded-[28px] p-5 shadow-soft ${accent ? "bg-[#111827] text-white" : "card-veil"}`}>
+            <p className={`text-sm font-medium ${accent ? "text-amber-200" : "text-stone-500"}`}>{label}</p>
+            <div className={`mt-4 text-4xl font-semibold tracking-tight ${accent ? "text-white" : "text-stone-900"}`}>{value}</div>
+            <p className={`measure body-copy-sm mt-3 ${accent ? "text-stone-200" : "text-stone-600"}`}>{hint}</p>
+          </div>
+        );
+      }
+
+      function RailwayInputControl({ field, value, onChange }) {
+        const sliderId = `${field.key}-slider`;
+        const inputId = `${field.key}-input`;
+
+        return (
+          <div className="rounded-[24px] border border-stone-200 bg-white p-4 shadow-soft">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <label htmlFor={sliderId} className="text-sm font-semibold text-stone-900">
+                  {field.label}
+                </label>
+                <p className="mt-1 text-sm text-stone-600">{field.description}</p>
+              </div>
+              <div className="shrink-0 rounded-full bg-stone-100 px-3 py-1 text-sm font-semibold text-stone-900">
+                {formatQuantity(value)} <span className="font-medium text-stone-500">{field.unit}</span>
+              </div>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_120px] sm:items-center">
+              <input
+                id={sliderId}
+                type="range"
+                min={field.min}
+                max={field.max}
+                step={field.step}
+                value={value}
+                aria-label={`${field.label} slider`}
+                onChange={(event) => onChange(field.key, event.target.value)}
+                className="h-2 w-full cursor-pointer accent-[#EAB41E]"
+              />
+              <input
+                id={inputId}
+                type="number"
+                min={field.min}
+                max={field.max}
+                step={field.step}
+                inputMode="decimal"
+                value={value}
+                aria-label={`${field.label} value`}
+                onChange={(event) => onChange(field.key, event.target.value)}
+                className="rounded-2xl border border-stone-300 bg-stone-50 px-3 py-2 text-sm font-semibold text-stone-900 focus:border-[#EAB41E] focus:outline-none focus:ring-2 focus:ring-[#EAB41E]/30"
+              />
+            </div>
+          </div>
+        );
+      }
+
+      function RailwayUsageCalculator() {
+        const [railwayUsage, setRailwayUsage] = React.useState(railwayDefaults);
+
+        const updateRailwayUsage = (key, rawValue) => {
+          const parsedValue = Number.parseFloat(rawValue);
+
+          if (Number.isNaN(parsedValue)) {
+            return;
+          }
+
+          const field = railwayControls.find((item) => item.key === key);
+
+          if (!field) {
+            return;
+          }
+
+          setRailwayUsage((current) => ({
+            ...current,
+            [key]: clamp(parsedValue, field.min, field.max),
+          }));
+        };
+
+        const monthlyUsageCost =
+          railwayUsage.ram * 10 +
+          railwayUsage.cpu * 20 +
+          railwayUsage.egress * 0.05 +
+          railwayUsage.storage * 0.15;
+        const annualUsageCost = monthlyUsageCost * 12;
+        const includedUsageCredit = 20;
+        const annualIncludedUsageCredit = includedUsageCredit * 12;
+        const monthlyNetCharge = Math.max(0, monthlyUsageCost - includedUsageCredit);
+        const annualRailwayNetCharge = monthlyNetCharge * 12;
+        const recurringRunRate = 240 + 240 + annualRailwayNetCharge + 34.99;
+        const contingency = recurringRunRate * 0.5;
+        const firstYearCap = recurringRunRate + contingency + 122.7;
+        const approvedAnnualBudget = 830.99;
+        const recurringRunRateRounded = Math.round(recurringRunRate * 100) / 100;
+        const approvedAnnualBudgetRounded = Math.round(approvedAnnualBudget * 100) / 100;
+        const contingencyHeadroom = approvedAnnualBudgetRounded - recurringRunRateRounded;
+        const contingencyAllowanceRounded = Math.round(contingencyHeadroom * 100) / 100;
+        const budgetStatus = contingencyHeadroom >= 0 ? "Within budget" : "Out of budget";
+        const budgetStatusTone = contingencyHeadroom >= 0 ? "bg-emerald-500/20 text-emerald-200" : "bg-rose-500/20 text-rose-200";
+
+        const summarySteps = [
+          {
+            step: "1",
+            label: "Included usage credit",
+            primary: `${formatCurrency(includedUsageCredit)}/month`,
+            secondary: `${formatCurrency(annualIncludedUsageCredit)}/year`,
+            note: "This is the allowance we subtract from usage each month before the annual Railway charge is rolled up.",
+          },
+          {
+            step: "2",
+            label: "Current usage before credit",
+            primary: `${formatCurrency(monthlyUsageCost)}/month`,
+            secondary: `${formatCurrency(annualUsageCost)}/year`,
+            note: "Change the controls to see the monthly and yearly usage total update in real time.",
+          },
+          {
+            step: "3",
+            label: "Credit deduction",
+            primary: `-${formatCurrency(includedUsageCredit)}/month`,
+            secondary: `${formatCurrency(monthlyNetCharge)}/month net`,
+            note: "The included credit is subtracted from the current usage, with a floor of $0 for the monthly Railway charge.",
+          },
+          {
+            step: "4",
+            label: "Annual Railway net usage charge",
+            primary: `${formatCurrency(annualRailwayNetCharge)}/year`,
+            secondary: "Monthly net charge x 12",
+            note: "This is the end of the live summary.",
+          },
+        ];
+
+        return (
+          <div className="mt-5 soft-border rounded-[28px] bg-[#111827] p-5 text-white shadow-soft">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.28em] text-amber-200">Live calculator</p>
+                <h3 className="mt-2 text-lg font-semibold text-white">Railway usage calculator</h3>
+                <p className="measure body-copy-sm mt-2 text-stone-200">
+                  Adjust the usage assumptions below to see the Railway cost path update in real time. The approval ask above stays on the current baseline.
+                </p>
+              </div>
+              <span className="rounded-full bg-white/10 px-3 py-1 text-xs uppercase tracking-[0.18em] text-amber-200">
+                Updates live
+              </span>
+            </div>
+
+            <div className="mt-5 grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">
+              <div className="space-y-3">
+                {railwayControls.map((field) => (
+                  <RailwayInputControl
+                    key={field.key}
+                    field={field}
+                    value={railwayUsage[field.key]}
+                    onChange={updateRailwayUsage}
+                  />
+                ))}
+              </div>
+
+              <div className="rounded-[24px] border border-amber-300/20 bg-black/20 p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-200">Budget status</p>
+                    <h5 className="mt-2 text-base font-semibold text-white">Approved annual OPEX budget</h5>
+                  </div>
+                  <span className={`rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] ${budgetStatusTone}`}>
+                    {budgetStatus}
+                  </span>
+                </div>
+
+                <div className="mt-4 grid gap-3 md:grid-cols-1">
+                  <div className="rounded-[18px] border border-white/10 bg-white/5 p-4">
+                    <p className="text-xs uppercase tracking-[0.16em] text-stone-300">Approved annual budget</p>
+                    <div className="mt-2 text-2xl font-semibold tracking-tight text-white">
+                      {formatCurrency(approvedAnnualBudgetRounded)}
+                    </div>
+                    <p className="mt-1 text-sm text-stone-300">Fixed budget cap for this forecast.</p>
+                  </div>
+                  <div className="rounded-[18px] border border-white/10 bg-white/5 p-4">
+                    <p className="text-xs uppercase tracking-[0.16em] text-stone-300">Recurring run-rate</p>
+                    <div className="mt-2 text-2xl font-semibold tracking-tight text-white">
+                      {formatCurrency(recurringRunRateRounded)}
+                    </div>
+                    <p className="mt-1 text-sm text-stone-300">Baseline annual spend before contingency.</p>
+                  </div>
+                  <div className="rounded-[18px] border border-white/10 bg-white/5 p-4">
+                    <p className="text-xs uppercase tracking-[0.16em] text-stone-300">Contingency remaining</p>
+                    <div className="mt-2 text-2xl font-semibold tracking-tight text-white">
+                      {formatCurrency(contingencyAllowanceRounded)}
+                    </div>
+                    <p className="mt-1 text-sm text-stone-300">Headroom left after the current recurring run-rate.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 rounded-[24px] border border-white/10 bg-white/5 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <h4 className="text-base font-semibold text-white">Live cost summary</h4>
+                <span className="rounded-full bg-white/10 px-3 py-1 text-xs uppercase tracking-[0.18em] text-stone-200">
+                  Computed now
+                </span>
+              </div>
+
+              <p className="measure body-copy-sm mt-4 text-stone-200">
+                Start with the included credit, compare it with the live usage, and subtract the credit to reach the annual Railway net usage charge.
+              </p>
+
+              <div className="mt-4 space-y-3">
+                {summarySteps.map((item) => (
+                  <div key={item.step} className="rounded-[22px] border border-white/10 bg-white/5 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-200">Step {item.step}</p>
+                        <h5 className="mt-2 text-base font-semibold text-white">{item.label}</h5>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-2xl font-semibold tracking-tight text-white">{item.primary}</div>
+                        <div className="mt-1 text-xs uppercase tracking-[0.16em] text-stone-300">{item.secondary}</div>
+                      </div>
+                    </div>
+                    <p className="measure body-copy-sm mt-3 text-stone-200">{item.note}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      function RailwayPricingBasis() {
+        return (
+          <div className="mt-5 soft-border rounded-[28px] bg-white p-5 shadow-soft">
+            <div className="flex items-center justify-between gap-3 text-lg font-semibold text-stone-900">
+              <h3>Pricing basis</h3>
+              <span className="rounded-full bg-[#FCEEC8] px-3 py-1 text-xs uppercase tracking-[0.18em] text-stone-700">Review</span>
+            </div>
+            <div className="mt-4 overflow-hidden rounded-[22px] border border-stone-200">
+              <table className="min-w-full text-left text-sm">
+                <thead className="bg-stone-50 text-stone-600">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Item</th>
+                    <th className="px-4 py-3 font-semibold">Price / limit</th>
+                    <th className="px-4 py-3 font-semibold">Use in this forecast</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-200">
+                  {pricingRows.map((row) => (
+                    <tr key={row[0]}>
+                      {row.map((cell) => (
+                        <td key={cell} className="px-4 py-3 text-stone-700">
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="measure body-copy-sm mt-4 text-stone-700">
+              These services are included because they are the current production deployment stack used in the live setup.
+            </p>
+          </div>
+        );
+      }
+
+      function App() {
+        return (
+          <div className="relative">
+            <div className="grain pointer-events-none absolute inset-0 opacity-30"></div>
+            <main className="relative mx-auto max-w-[1100px] px-4 pb-16 pt-5 sm:px-6 lg:px-0">
+              <header className="card-veil soft-border overflow-hidden rounded-[36px] shadow-soft">
+                <div className="flex flex-col gap-8 p-6 sm:p-8 lg:p-10">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <img src={lhcLogoSvg} alt="Life Hope Center logo" className="h-12 w-auto object-contain sm:h-14" />
+                    <span className="rounded-full bg-[#111827] px-3 py-1 text-xs font-semibold uppercase tracking-[0.28em] text-white">WB11</span>
+                    <span className="rounded-full bg-[#FCEEC8] px-3 py-1 text-xs font-semibold uppercase tracking-[0.22em] text-stone-700">Build draft</span>
+                    <span className="rounded-full border border-stone-300 bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.22em] text-stone-600">Guest Room Booking</span>
+                  </div>
+
+                  <div className="grid gap-8 lg:grid-cols-[1.18fr_0.82fr] lg:items-start">
+                    <div>
+                      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.28em] text-stone-600">OPEX forecast</p>
+                      <h1 className="headline max-w-3xl text-4xl font-bold leading-tight text-stone-900 sm:text-5xl lg:text-6xl">
+                        Guest Room Booking for production deployment.
+                      </h1>
+                      <p className="measure-wide mt-5 text-[17px] font-normal leading-[1.65] text-stone-700">
+                        The application is complete and ready for production use. <br/><br/>Approve Guest Room Booking for production deployment with a <strong>$830.99/year</strong> recurring budget, a <strong>50% contingency allowance</strong>, and a <strong>$953.69</strong> first-year cap for Life Hope Center. IT handles delivery and support. <br/><br/>That gets the app into production with funding instead of a blocked or underfunded launch.
+                      </p>
+                      <div className="mt-6 flex flex-wrap gap-3">
+                        <a href="#value" className="rounded-full bg-[#111827] px-5 py-3 text-sm font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-stone-800">Review business outcomes</a>
+                        <a href="#details" className="rounded-full bg-[#EAB41E] px-5 py-3 text-sm font-semibold text-stone-900 shadow-soft transition hover:-translate-y-0.5 hover:bg-amber-400">View supporting details</a>
+                      </div>
+                    </div>
+
+                    <div className="soft-border rounded-[30px] bg-[#111827] p-6 text-white shadow-soft">
+                      <p className="text-sm font-medium text-amber-200">Decision summary</p>
+                      <h2 className="headline mt-4 text-3xl font-bold tracking-tight text-white">Approve production deployment for Guest Room Booking with the required operating budget.</h2>
+                      <p className="measure mt-4 text-[17px] leading-[1.65] text-stone-200">
+                        The solution is ready. Approval moves it into production with a funded operating plan; without it, the launch stays blocked and underfunded.
+                      </p>
+                      <div className="mt-6 overflow-hidden rounded-[22px] border border-white/10 bg-white/5">
+                        <table className="min-w-full text-left text-sm">
+                          <thead className="bg-white/10 text-amber-200">
+                            <tr>
+                              <th className="px-4 py-3 font-semibold">If we delay</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-white/10">
+                            {decisionRows.map((row) => (
+                              <tr key={row}>
+                                <td className="px-4 py-3 text-stone-200">{row}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+
+                </div>
+              </header>
+
+              <section id="value" className="mt-8">
+                <SectionHeading
+                  kicker="Business value"
+                  title="Business outcomes enabled by this approval"
+                  body="This investment enables Life Hope Center to deploy Guest Room Booking into production. The solution replaces manual coordination with a centralized process, improves visibility into room requests, and creates a reliable record of booking activity."
+                />
+                <div className="mt-6 grid gap-5 md:grid-cols-2">
+                  {businessValueCards.map((card) => (
+                    <div key={card.title} className="soft-border rounded-[28px] bg-white p-6 shadow-soft">
+                      <h3 className="text-lg font-semibold text-stone-900">{card.title}</h3>
+                      <p className="measure body-copy-sm mt-3 text-stone-700">{card.body}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section id="summary" className="mt-8">
+                <SectionHeading
+                  kicker="Decision at a glance"
+                  title="Decision summary"
+                  body="Approval is requested for production deployment of Guest Room Booking and the associated operating budget. Life Hope Center is the sponsor and budget holder; IT is the delivery and support owner. The figures below summarize the recurring annual cost and the first-year budget requirement, including the one-time domain registration."
+                />
+                <div className="mt-6 grid gap-5 md:grid-cols-2">
+                  {summaryCards.map((card, index) => (
+                    <MetricCard key={card.label} label={card.label} value={card.value} hint={card.hint} accent={index === 1} />
+                  ))}
+                </div>
+              </section>
+
+              <section id="scope" className="mt-14">
+                <SectionHeading
+                  kicker="Scope"
+                  title="Items included in this approval"
+                  body="This section defines what is included in the requested budget approval and identifies items that require separate funding or approval."
+                />
+                <div className="mt-6 grid gap-5 lg:grid-cols-2">
+                  <div className="soft-border rounded-[28px] bg-white p-6 shadow-soft">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h3 className="text-lg font-semibold text-stone-900">Included in approval</h3>
+                      <span className="rounded-full bg-[#FCEEC8] px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-stone-700">In scope</span>
+                    </div>
+                    <ul className="measure mt-4 space-y-2 text-base font-normal leading-[1.65] text-stone-700">
+                      {includedItems.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="soft-border rounded-[28px] bg-stone-50 p-6 shadow-soft">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h3 className="text-lg font-semibold text-stone-900">Requires separate approval</h3>
+                      <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-stone-700">Out of scope</span>
+                    </div>
+                    <ul className="measure mt-4 space-y-2 text-base font-normal leading-[1.65] text-stone-700">
+                      {excludedItems.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </section>
+
+              <section id="risk" className="mt-14">
+                <SectionHeading
+                  kicker="Risk"
+                  title="Key risks and management approach"
+                  body="The following risks may affect operating costs or future funding requirements. Each risk has an identified response to support ongoing budget control."
+                />
+                <div className="mt-6 soft-border rounded-[28px] bg-white p-6 shadow-soft">
+                  <div className="overflow-hidden rounded-[22px] border border-stone-200">
+                    <table className="min-w-full text-left text-sm">
+                      <thead className="bg-stone-50 text-stone-600">
+                        <tr>
+                          <th className="px-4 py-3 font-semibold">Risk</th>
+                          <th className="px-4 py-3 font-semibold">Management approach</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-stone-200">
+                        {riskRows.map((row) => (
+                          <tr key={row[0]}>
+                            {row.map((cell) => (
+                              <td key={cell} className="px-4 py-3 text-stone-700">{cell}</td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </section>
+
+              <section id="details" className="mt-14">
+                <SectionHeading
+                  kicker="Technical appendix"
+                  title="Supporting assumptions and cost basis"
+                  body="This appendix provides the assumptions, pricing inputs, ownership model, and operating considerations used to prepare the budget forecast. It is included for validation and audit purposes and is not required for the approval decision."
+                />
+                <details className="mt-6 soft-border rounded-[28px] bg-white p-6 shadow-soft">
+                  <summary className="cursor-pointer list-none text-lg font-semibold text-stone-900">
+                    Click to view supporting assumptions and cost details
+                  </summary>
+                  <div className="mt-5 grid gap-5 lg:grid-cols-[3fr_2fr]">
+                    <div className="space-y-5">
+                      <div className="soft-border rounded-[28px] bg-white p-6 shadow-soft">
+                        <div className="flex items-center justify-between gap-4">
+                          <h3 className="text-lg font-semibold text-stone-900">Cost detail</h3>
+                          <span className="rounded-full bg-[#FCEEC8] px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-stone-700">Annual</span>
+                        </div>
+                        <p className="measure body-copy-sm mt-3 text-stone-700">
+                          The recurring run-rate before contingency is $553.99. The contingency allowance is 50%, or $277.00, which brings the recurring annual budget to $830.99. <br/> <br/> The first-year cap is $953.69 because it adds the one-time $122.70 domain registration to the recurring annual budget.
+                        </p>
+                        <div className="mt-5 overflow-hidden rounded-[22px] border border-stone-200">
+                          <table className="min-w-full text-left text-sm">
+                            <thead className="bg-stone-50 text-stone-600">
+                              <tr>
+                                <th className="px-4 py-3 font-semibold">Item</th>
+                                <th className="px-4 py-3 font-semibold">Amount</th>
+                                <th className="px-4 py-3 font-semibold">Frequency</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-stone-200">
+                              {recurringRows.map((row) => (
+                                <tr key={row[0]}>
+                                  {row.map((cell) => (
+                                    <td key={cell} className="px-4 py-3 text-stone-700">{cell}</td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        <p className="measure body-copy-sm mt-4 text-stone-700">
+                          The one-time setup cost is $122.70. It is part of the first-year cap, not part of the recurring run-rate.
+                        </p>
+                      </div>
+
+                      <div className="soft-border rounded-[28px] bg-[#111827] p-5 text-white shadow-soft">
+                        <div className="flex items-center justify-between gap-3 text-lg font-semibold">
+                          <h3>Ownership and funding</h3>
+                          <span className="rounded-full bg-white/10 px-3 py-1 text-xs uppercase tracking-[0.18em] text-amber-200">Review</span>
+                        </div>
+                        <div className="mt-4 overflow-hidden rounded-[22px] bg-white/10">
+                          <table className="min-w-full text-left text-sm">
+                            <thead className="bg-white/10 text-amber-200">
+                              <tr>
+                                <th className="px-4 py-3 font-semibold">Cost owner</th>
+                                <th className="px-4 py-3 font-semibold">Responsibility</th>
+                                <th className="px-4 py-3 font-semibold">In this forecast</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-white/10">
+                              {ownershipRows.map((row) => (
+                                <tr key={row[0]}>
+                                  {row.map((cell) => (
+                                    <td key={cell} className="px-4 py-3 text-stone-200">{cell}</td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        <p className="measure body-copy-sm mt-4 text-stone-200">
+                          Railway and Vercel are the current deployment services already used in the live setup. This forecast prices the existing stack, not a separate vendor selection.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="soft-border rounded-[28px] bg-white p-5 shadow-soft">
+                      <div className="flex items-center justify-between gap-3 text-lg font-semibold text-stone-900">
+                        <h3>Usage assumptions</h3>
+                        <span className="rounded-full bg-[#FCEEC8] px-3 py-1 text-xs uppercase tracking-[0.18em] text-stone-700">Review</span>
+                      </div>
+                      <div className="mt-4 grid gap-3">
+                        <div className="rounded-2xl bg-stone-50 p-4">
+                          <p className="text-xs uppercase tracking-[0.18em] text-stone-500">Production environments</p>
+                          <p className="mt-2 text-base font-semibold text-stone-900">1</p>
+                          <p className="measure body-copy-sm mt-2 text-stone-700">No paid staging environment is assumed.</p>
+                        </div>
+                        <div className="rounded-2xl bg-stone-50 p-4">
+                          <p className="text-xs uppercase tracking-[0.18em] text-stone-500">Database provider</p>
+                          <p className="mt-2 text-base font-semibold text-stone-900">Railway</p>
+                          <p className="measure body-copy-sm mt-2 text-stone-700">No separate database vendor is budgeted.</p>
+                        </div>
+                        <div className="rounded-2xl bg-stone-50 p-4">
+                          <p className="text-xs uppercase tracking-[0.18em] text-stone-500">Storage / backup tools</p>
+                          <p className="mt-2 text-base font-semibold text-stone-900">Included</p>
+                          <p className="measure body-copy-sm mt-2 text-stone-700">Covered within the current platform coverage.</p>
+                        </div>
+                        <div className="rounded-2xl bg-stone-50 p-4">
+                          <p className="text-xs uppercase tracking-[0.18em] text-stone-500">Security tools</p>
+                          <p className="mt-2 text-base font-semibold text-stone-900">Included</p>
+                          <p className="measure body-copy-sm mt-2 text-stone-700">Covered within the current platform and operating model.</p>
+                        </div>
+                        <div className="rounded-2xl bg-stone-50 p-4">
+                          <p className="text-xs uppercase tracking-[0.18em] text-stone-500">Messaging</p>
+                          <p className="mt-2 text-base font-semibold text-stone-900">Email</p>
+                          <p className="measure body-copy-sm mt-2 text-stone-700">Short message service (SMS) is out of scope.</p>
+                        </div>
+                      </div>
+                      <p className="measure body-copy-sm mt-4 text-stone-700">
+                        Availability target, support hours, recovery time objective (RTO), and recovery point objective (RPO) are tracked in a separate operating-profile artifact.
+                      </p>
+                    </div>
+                  </div>
+
+                  <RailwayPricingBasis />
+                  <RailwayUsageCalculator />
+                </details>
+              </section>
+
+              <section className="mt-14 grid gap-5 lg:grid-cols-[1.02fr_0.98fr]">
+                <div className="soft-border rounded-[28px] bg-[#FCEEC8] p-6 shadow-soft">
+                  <p className="text-xs font-semibold uppercase tracking-[0.28em] text-stone-700">Why approve now</p>
+                  <h3 className="headline mt-3 text-3xl font-bold text-stone-900">Approve production deployment with a funded operating plan instead of delaying the launch.</h3>
+                  <p className="measure mt-4 text-base font-normal leading-[1.65] text-stone-700">
+                    This keeps the deployment decision clear, gives LHC a stable sponsor budget boundary, and avoids introducing the app with an underfunded operating model.
+                  </p>
+                </div>
+
+                <div className="soft-border rounded-[28px] bg-white p-6 shadow-soft">
+                  <p className="text-xs font-semibold uppercase tracking-[0.28em] text-stone-600">Next step</p>
+                  <h3 className="headline mt-3 text-3xl font-bold text-stone-900">Approve production deployment and the operating budget together.</h3>
+                  <ul className="measure mt-4 list-disc space-y-3 pl-5 text-base font-normal leading-[1.65] text-stone-700 marker:text-stone-500">
+                    <li>Approve Guest Room Booking for production deployment.</li>
+                    <li>Approve $830.99/year as the recurring annual operating budget, including a 50% contingency allowance.</li>
+                    <li>Approve $953.69 as the first-year cap.</li>
+                    <li>Keep SMS, staging, and separate disaster recovery tooling out of scope unless separately approved.</li>
+                  </ul>
+                </div>
+              </section>
+
+              <footer className="mt-14 border-t border-stone-200 pt-6 text-sm text-stone-600">
+                <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                  <p>WB11 Digital Product Workspace | Build artifact for measure stage</p>
+                  <p>Based on pricing and assumptions current as of 2026-05-24.</p>
+                </div>
+              </footer>
+            </main>
+          </div>
+        );
+      }
+
+      ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+    </script>
+  </body>
+</html>
